@@ -1,3 +1,4 @@
+import {mountVoiceStock} from './inventory-voice.js?v=20261228-voice1';
 import {staffSort} from './sales-sync/sales-view.js?v=20261103-labels8';
 const clean=v=>String(v??'').toLowerCase().replace(/[\s_-]/g,'');
 export function capacity(model){const m=String(model||'').toUpperCase().match(/(?:^|[^0-9])(1TB|1T|512GB?|256GB?|128GB?|64GB?)(?![0-9])/);return m?m[1].replace('GB','G').replace('TB','T'):'기본용량'}
@@ -25,6 +26,7 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
  const actions=el('div');actions.className='stockactions';const sort=el('button','담당·지역·보유처순');sort.type='button';sort.className='stocksorttext';sort.setAttribute('aria-label','정렬 기준 변경');sort.title='누르면 지역순, 색상순, 기본순으로 바뀝니다.';sort.onclick=()=>{const modes=['DEFAULT','REGION','COLOR'];f.sort=modes[(modes.indexOf(f.sort)+1)%modes.length];sort.textContent={DEFAULT:'담당·지역·보유처순',REGION:'지역순',COLOR:'색상순'}[f.sort];page=1;paint()};
  const reset=el('button','필터 초기화');reset.className='quiet';reset.onclick=()=>{f.search='';search.value='';for(const key of Object.keys(buttons))f[key]=[];f.sort='DEFAULT';sort.textContent='담당·지역·보유처순';page=1;refreshFilters();paint()};actions.append(search,reset);
  const status=el('p');status.className='stockstatus';status.setAttribute('role','status');const list=el('div');list.className='stocklist';const pager=el('div');pager.className='stockpager';const summarybar=el('div');summarybar.className='stocksummarybar';summarybar.append(status,sort);const pinned=el('div');pinned.className='stockpinned';pinned.append(filters,actions);root.append(pinned,summarybar,list,pager);
+ const voiceHost=el('div');root.insertBefore(voiceHost,pinned);const voice=mountVoiceStock(voiceHost);voice.update(rows,{loading,error,updatedAt});
  const stickyTargets=['header','.mobilepagebar','.workspacehead'].map(s=>document.querySelector(s)).filter(Boolean);
  const positionPinned=()=>{const header=stickyTargets.find(n=>n.tagName==='HEADER');const nav=stickyTargets.find(n=>n!==header&&n.getClientRects().length>0);pinned.style.top=((header?.offsetHeight||0)+(nav?.offsetHeight||0))+'px'};
  const stickyObserver=new ResizeObserver(positionPinned);stickyTargets.forEach(n=>stickyObserver.observe(n));positionPinned();
@@ -37,7 +39,7 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
   if(!filtered){if(found.length>30){const hint=el('p','처음 30건만 표시합니다. 검색·필터로 전체 자료를 조회하세요.');hint.className='initialhint';pager.append(hint)}return}
   for(const [label,step] of [['← 이전',-1],['다음 →',1]]){const b=el('button',label);b.className='quiet';b.disabled=step<0?page===1:page===pages;b.onclick=()=>{page+=step;paint();list.scrollIntoView({block:'start'})};pager.append(b);if(step<0)pager.append(el('span',page+' / '+pages))}
  }
- paint();if(!db||!dbApi){error='데이터 연결 준비 중입니다. 잠시 후 재고 메뉴를 다시 열어주세요.';paint();return ()=>{dead=true;stickyObserver.disconnect();dialog?.remove()}}
- const stop=dbApi.onValue(dbApi.ref(db,'inventory'),snap=>{if(dead)return;const data=snap.val();rows=Object.values(data?.rows||{}).map(r=>({...r,capacity:capacity(r.modelName)}));updatedAt=data?.updatedAt||0;loading=false;error='';refreshFilters();paint()},()=>{if(dead)return;rows=[];loading=false;error='재고를 읽지 못했습니다. 재고 권한과 Firebase 재고 규칙을 확인해주세요.';paint()});
- return ()=>{dead=true;stickyObserver.disconnect();rows=[];stop();dialog?.remove();list.replaceChildren()};
+ paint();if(!db||!dbApi){error='데이터 연결 준비 중입니다. 잠시 후 재고 메뉴를 다시 열어주세요.';voice.update([],{loading:false,error});paint();return ()=>{voice.destroy();dead=true;stickyObserver.disconnect();dialog?.remove()}}
+ const stop=dbApi.onValue(dbApi.ref(db,'inventory'),snap=>{if(dead)return;const data=snap.val();rows=Object.values(data?.rows||{}).map(r=>({...r,capacity:capacity(r.modelName)}));updatedAt=data?.updatedAt||0;loading=false;error='';voice.update(rows,{loading,error,updatedAt});refreshFilters();paint()},()=>{if(dead)return;rows=[];loading=false;error='재고를 읽지 못했습니다. 재고 권한과 Firebase 재고 규칙을 확인해주세요.';voice.update([],{loading,error,updatedAt});paint()});
+ return ()=>{voice.destroy();dead=true;stickyObserver.disconnect();rows=[];stop();dialog?.remove();list.replaceChildren()};
 }
