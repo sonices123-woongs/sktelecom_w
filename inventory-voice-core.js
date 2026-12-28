@@ -38,13 +38,15 @@ export function productAliases(model) {
  if(ip){const variant={PM:'프로맥스',PL:'플러스',PLUS:'플러스',P:'프로',E:'e',AIR:'에어'}[ip[2]]||'';aliases.push('아이폰 '+ip[1]+' '+variant);}
  return [...new Set(aliases)];
 }
-export function productFamily(model){return productAliases(model).find(alias=>alias!==model)||String(model||'')}
+function compactModelCode(model){return normalize(model).replace(/^sm(?=[a-z]\d)/,'')}
+function modelCodeBase(model){return compactModelCode(model).match(/^([a-z]{1,5}\d{3,4})(?!\d)/)?.[1]||''}
+export function productFamily(model){return productAliases(model).find(alias=>alias!==model)||modelCodeBase(model).toUpperCase()||String(model||'')}
 const speechKey=value=>normalize(speechText(value)).replace(/galaxy/g,'');
 export function resolveModels(text,rows) {
  const modelText=String(text??'').replace(/(?:^|\s)(?:64|128|256|512)\s*(?:기가|gb|g)?(?=\s|$)/gi,' ');
  const q=speechKey(modelText),models=[...new Set(rows.map(r=>String(r.modelName||'')).filter(Boolean))];
- const explicitCode=modelText.match(/(?:^|[^a-z0-9])(?:sm[\s-]*)?([saf]\d{3}[a-z][a-z0-9_-]*)(?=\s|[가-힣,.!?]|$)/i);
- if(explicitCode){const requested=normalize(explicitCode[1]);return models.filter(m=>normalize(m).replace(/^sm/,'')===requested).sort();}
+ const explicitCode=modelText.match(/(?:^|[^a-z0-9])(?:sm[\s-]*)?([a-z]{1,5}\d{3,4}[a-z][a-z0-9_-]*)(?=\s|[가-힣,.!?]|$)/i);
+ if(explicitCode){const requested=normalize(explicitCode[1]);return models.filter(m=>compactModelCode(m)===requested).sort();}
  const candidates=[];
  for(const model of models){
   const aliases=[...productAliases(model),...rows.filter(r=>r.modelName===model).flatMap(r=>[r.productName,r.modelLabel].filter(Boolean))];
@@ -57,10 +59,9 @@ export function resolveModels(text,rows) {
    if(/^(?:\d|ultra|plus|pro|fe|air|e\d)/.test(tail)&&!normalize(model).includes(key))continue;
    score=Math.max(score,key.length);
   }
-  // Spoken shortened model code, e.g. S948, without guessing another generation.
-  const raw=normalize(model).replace(/^sm/,'');
-  const code=raw.match(/^([saf]\d{3})/);
-  if(code&&q.includes(code[1])&&!/\d/.test(q[q.indexOf(code[1])+code[1].length]||''))score=Math.max(score,code[1].length+10);
+  // Match code families present in actual inventory, including M176 and other prefixes.
+  const code=modelCodeBase(model);
+  if(code&&q.includes(code)&&!/\d/.test(q[q.indexOf(code)+code.length]||''))score=Math.max(score,code.length+10);
   if(score)candidates.push({model,score});
  }
  if(!candidates.length)return [];

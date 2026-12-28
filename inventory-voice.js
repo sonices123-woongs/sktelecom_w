@@ -1,4 +1,4 @@
-import {parseRequest,productAliases,productFamily,inferRegions,recommendStock} from './inventory-voice-core.js?v=20261228-text1';
+import {parseRequest,productAliases,productFamily,inferRegions,recommendStock} from './inventory-voice-core.js?v=20261228-text2';
 
 // Text-only request search. It shares only the inventory already authorized by mountInventory.
 export function mountStockRequest(root){

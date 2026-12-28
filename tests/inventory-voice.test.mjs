@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRequest,resolveModels,regionKey,regionRank,recommendStock,spokenNumber,inferRegions} from '../inventory-voice-core.js';
+import {parseRequest,resolveModels,regionKey,regionRank,recommendStock,spokenNumber,inferRegions,productFamily} from '../inventory-voice-core.js';
 const row=(overrides={})=>({modelName:'SM-S948N',color:'블랙',location:'중앙통신',region:'A 중구',manager:'김담당',serialNo:'SN1',...overrides});
 const sample=[row(),row({modelName:'SM-S942N',serialNo:'SN2'}),row({modelName:'SM-S947N',serialNo:'SN3'}),row({modelName:'IP16P-256',serialNo:'SN4'})];
 test('Korean spoken request resolves actual S26 Ultra SKU, color, store, quantity and sheet region',()=>{
@@ -77,4 +77,19 @@ test('family search counts all requested codes but excludes the base S26',()=>{
  const rows=[row(),row({modelName:'SM-S948NW',serialNo:'2'}),row({modelName:'SM-S942N',serialNo:'3'})];
  const result=recommendStock(rows,{models:['SM-S948N','SM-S948NW'],region:'A중구',quantity:2});
  assert.equal(result.totalUnits,2);assert.equal(result.places[0].enough,true);assert.deepEqual(result.places[0].codes,['SM-S948N','SM-S948NW']);
+});
+
+
+test('M176 shorthand resolves actual SM-M176 variants without a name dictionary',()=>{
+ const rows=[row({modelName:'SM-M176N',location:'성창텔레콤'}),row({modelName:'SM-M176NW',location:'서문통신',serialNo:'2'}),row({modelName:'SM-M175N',serialNo:'3'})];
+ const p=parseRequest('성창에 m176 블랙 2대',rows);
+ assert.deepEqual(p.models,['SM-M176N','SM-M176NW']);assert.deepEqual(p.locations,['성창텔레콤']);assert.deepEqual(p.colors,['블랙']);assert.equal(p.quantity,2);
+ assert.equal(productFamily('SM-M176N'),'M176');assert.equal(productFamily('SM-M176NW'),'M176');
+ assert.deepEqual(resolveModels('m176n 블랙',rows),['SM-M176N']);assert.deepEqual(resolveModels('SM-M176NW',rows),['SM-M176NW']);
+ assert.deepEqual(resolveModels('M176NX 블랙',rows),[]);assert.deepEqual(resolveModels('M1760 블랙',rows),[]);
+});
+test('non-S/A/F code prefixes and case are derived from stock, without mixing known named models',()=>{
+ for(const code of ['M176','E123','X321','LMV500'])assert.deepEqual(resolveModels(code,[row({modelName:code+'N'})]),[code+'N']);
+ assert.equal(productFamily('SM-S948N'),'갤럭시 S26 울트라');
+ assert.notEqual(productFamily('IP16P-256'),productFamily('IP16PM-256'));
 });
