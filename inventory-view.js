@@ -3,7 +3,8 @@ const clean=v=>String(v??'').toLowerCase().replace(/[\s_-]/g,'');
 export function capacity(model){const m=String(model||'').toUpperCase().match(/(?:^|[^0-9])(1TB|1T|512GB?|256GB?|128GB?|64GB?)(?![0-9])/);return m?m[1].replace('GB','G').replace('TB','T'):'기본용량'}
 export function inventoryMatch(item,query){const q=clean(query);if(!q)return true;return (q.length>=2&&clean(item.location).includes(q))||(q.length>=3&&(clean(item.modelName).includes(q)||(/^\d+$/.test(q)&&String(item.modelName).replace(/\D/g,'').includes(q))))||(q.length>=4&&clean(item.serialNo).includes(q))}
 const selected=(values,value)=>!values?.length||values.includes(value);
-export function filterInventory(rows,f,except=''){return rows.filter(r=>inventoryMatch(r,f.search)&&['manager','region','capacity','color'].every(key=>key===except||selected(f[key],r[key])))}
+export function isDemoPhone(item){return String(item?.note??'').normalize('NFKC').replace(/\s+/g,'').includes('시연폰')}
+export function filterInventory(rows,f,except=''){return rows.filter(r=>!isDemoPhone(r)&&inventoryMatch(r,f.search)&&['manager','region','capacity','color'].every(key=>key===except||selected(f[key],r[key])))}
 export function ageBand(date,now=new Date()){if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return 0;const days=Math.floor((now-new Date(date+'T00:00:00+09:00'))/86400000);return days>=180?180:days>=90?90:0}
 export function mountInventory(root,{db,dbApi,user,access,owner}){
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
@@ -55,6 +56,6 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
   for(const [label,step] of [['← 이전',-1],['다음 →',1]]){const b=el('button',label);b.className='quiet';b.disabled=step<0?page===1:page===pages;b.onclick=()=>{page+=step;paint();list.scrollIntoView({block:'start'})};pager.append(b);if(step<0)pager.append(el('span',page+' / '+pages))}
  }
  paint();if(!db||!dbApi){error='데이터 연결 준비 중입니다. 잠시 후 재고 메뉴를 다시 열어주세요.';paint();return ()=>{dead=true;stickyObserver.disconnect();dialog?.remove()}}
- const stop=dbApi.onValue(dbApi.ref(db,'inventory'),snap=>{if(dead)return;const data=snap.val();rows=Object.values(data?.rows||{}).map(r=>({...r,capacity:capacity(r.modelName)}));updatedAt=data?.updatedAt||0;loading=false;error='';refreshFilters();paint()},()=>{if(dead)return;rows=[];loading=false;error='재고를 읽지 못했습니다. 재고 권한과 Firebase 재고 규칙을 확인해주세요.';paint()});
+ const stop=dbApi.onValue(dbApi.ref(db,'inventory'),snap=>{if(dead)return;const data=snap.val();rows=Object.values(data?.rows||{}).filter(r=>!isDemoPhone(r)).map(r=>({...r,capacity:capacity(r.modelName)}));updatedAt=data?.updatedAt||0;loading=false;error='';refreshFilters();paint()},()=>{if(dead)return;rows=[];loading=false;error='재고를 읽지 못했습니다. 재고 권한과 Firebase 재고 규칙을 확인해주세요.';paint()});
  return ()=>{dead=true;stickyObserver.disconnect();rows=[];stop();dialog?.remove();list.replaceChildren()};
 }
