@@ -1,4 +1,4 @@
-import {mountVoiceStock} from './inventory-voice.js?v=20261228-voice1';
+import {mountVoiceStock} from './inventory-voice.js?v=20261228-voice2';
 import {staffSort} from './sales-sync/sales-view.js?v=20261103-labels8';
 const clean=v=>String(v??'').toLowerCase().replace(/[\s_-]/g,'');
 export function capacity(model){const m=String(model||'').toUpperCase().match(/(?:^|[^0-9])(1TB|1T|512GB?|256GB?|128GB?|64GB?)(?![0-9])/);return m?m[1].replace('GB','G').replace('TB','T'):'기본용량'}

@@ -1,17 +1,28 @@
-import {parseRequest,productAliases,inferRegions,recommendStock} from './inventory-voice-core.js?v=20261228-voice1';
+import {parseRequest,productAliases,inferRegions,recommendStock} from './inventory-voice-core.js?v=20261228-voice2';
 
 export function mountVoiceStock(root){
  const el=(tag,text,className)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n};
  const section=el('details',undefined,'voice-stock'),summary=el('summary','음성으로 재고 찾기');
  summary.append(el('span','구·권역 기준 최대 5곳','voice-subtitle'));section.append(summary);
+ const ua=globalThis.navigator?.userAgent||'';
+ const androidApp=/Android/i.test(ua)&&(/;\s*wv\b|\bVersion\/4\.0/i.test(ua));
+ const iosApp=/iPhone|iPad|iPod/i.test(ua)&&!/Safari\//i.test(ua);
+ const inApp=androidApp||iosApp;
  const body=el('div',undefined,'voice-body');section.append(body);root.append(section);
  body.append(el('p','예: “갤럭시 S26 울트라 블랙, ○○통신 두 대”','voice-example'));
  const speech=el('textarea');speech.rows=2;speech.maxLength=500;speech.placeholder='제품명 · 색상 · 거래처 · 수량을 말하거나 입력하세요';speech.setAttribute('aria-label','음성 재고 검색 문장');
  const mic=el('button','말로 입력','voice-mic');mic.type='button';mic.setAttribute('aria-pressed','false');
  const parse=el('button','입력 내용 확인','quiet');parse.type='button';
  const action=el('div',undefined,'voice-actions');action.append(mic,parse);body.append(speech,action);
+ const activity=el('div',undefined,'voice-activity');activity.hidden=true;
+ const bars=el('div',undefined,'voice-waves');bars.setAttribute('aria-hidden','true');
+ for(let i=0;i<5;i++)bars.append(el('span'));
+ const activityText=el('div'),activityTitle=el('strong'),activityHint=el('span');activityText.append(activityTitle,activityHint);activity.append(bars,activityText);body.append(activity);
+ activity.setAttribute('role','status');activity.setAttribute('aria-live','polite');
  const voiceStatus=el('p','', 'voice-hint');voiceStatus.setAttribute('role','status');voiceStatus.setAttribute('aria-live','polite');body.append(voiceStatus);
- body.append(el('p','별도 AI 구독 없이 사용합니다. 음성은 브라우저의 인식 서비스에서 처리될 수 있으며 앱에는 녹음·검색 문장을 저장하지 않습니다.','voice-note'));
+ const keyboard=el('button','키보드 마이크로 입력','voice-keyboard');keyboard.type='button';
+ keyboard.onclick=()=>{stopVoice();speech.focus();voiceStatus.textContent='키보드의 마이크 버튼을 누르고 말씀한 뒤, 입력 내용 확인을 눌러주세요.'};body.append(keyboard);
+ body.append(el('p','별도 AI 구독 없이 사용합니다. 음성은 기기·음성인식 서비스에서 처리될 수 있으며 SKW에는 녹음·검색 문장을 저장하지 않습니다.','voice-note'));
  const form=el('form',undefined,'voice-fields');body.append(form);
  const model=el('select'),color=el('select'),store=el('input'),region=el('select'),quantity=el('input');
  store.type='text';store.maxLength=120;store.placeholder='거래처명 입력';store.autocomplete='off';
@@ -25,7 +36,7 @@ export function mountVoiceStock(root){
  const result=el('div',undefined,'voice-results');result.setAttribute('aria-live','polite');body.append(result);
  let rows=[],loading=true,error='',updatedAt=0,dead=false,recognizer=null,timer=null,lastRequest=null;
  const Recognition=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
- if(!Recognition){mic.disabled=true;voiceStatus.textContent='이 브라우저에서는 직접 음성입력을 지원하지 않습니다. 키보드의 마이크로 같은 문장을 입력할 수 있어요.';}
+ if(!Recognition){mic.disabled=true;voiceStatus.textContent=inApp?'현재 앱에서는 버튼으로 직접 음성입력을 지원하지 않아요. 아래 키보드 마이크로 입력을 이용해주세요.':'현재 환경에서는 버튼으로 직접 음성입력을 지원하지 않아요. 키보드 마이크나 직접 입력을 이용해주세요.';}
  function options(select,values,placeholder,chosen=''){
   select.replaceChildren();const empty=el('option',placeholder);empty.value='';select.append(empty);
   for(const value of values){const o=el('option',value);o.value=value;select.append(o)}
@@ -79,28 +90,57 @@ export function mountVoiceStock(root){
   if(!request.model||!request.region){voiceStatus.textContent='실제 모델코드와 기준 구·권역을 선택해주세요.';return}
   lastRequest=request;showResults(request);
  };
- function stopVoice(){if(recognizer){try{recognizer.abort()}catch{}}clearTimeout(timer);timer=null;mic.textContent='말로 입력';mic.setAttribute('aria-pressed','false');}
+ function setActivity(state,title='',hint=''){
+  activity.dataset.state=state;activity.hidden=state==='idle';activityTitle.textContent=title;activityHint.textContent=hint;
+  bars.hidden=state!=='listening';
+  const active=state==='starting'||state==='listening';
+  mic.setAttribute('aria-pressed',String(active));
+  mic.textContent=state==='starting'?'연결 중 · 취소':state==='listening'?'듣고 있어요 · 중지':'말로 입력';
+ }
+ function releaseVoice(){
+  const previous=recognizer;recognizer=null;clearTimeout(timer);timer=null;
+  if(previous){try{previous.abort()}catch{}}
+ }
+ function stopVoice(){releaseVoice();setActivity('idle');}
+ function permissionMessage(){
+  if(androidApp)return '휴대폰 설정 → 애플리케이션 → SKW → 권한에서 마이크를 확인해주세요. 마이크 항목이 없거나 허용해도 안 되면 앱의 음성 연결 지원을 확인해야 해요. 지금은 키보드 마이크로 입력할 수 있어요.';
+  if(iosApp)return '휴대폰 설정 → 앱 → SKW에서 마이크 권한을 확인해주세요. 마이크 항목이 없거나 허용해도 안 되면 키보드 마이크로 입력해주세요.';
+  return '마이크 접근이 허용되지 않았어요. 웹에서는 주소 옆 사이트 설정에서, 앱에서는 휴대폰 설정 → 애플리케이션 → SKW → 권한에서 마이크를 확인해주세요. 권한 항목이 없거나 계속 안 되면 키보드 마이크로 입력해주세요.';
+ }
  mic.onclick=()=>{
   if(!Recognition||dead)return;
-  if(recognizer){stopVoice();return}
-  let r;try{r=new Recognition()}catch{voiceStatus.textContent='음성입력을 시작할 수 없어요. 키보드 마이크나 직접 입력을 이용해주세요.';return}
+  if(recognizer){stopVoice();voiceStatus.textContent='음성입력을 중지했어요. 입력된 내용은 그대로 확인할 수 있어요.';return}
+  let r;try{r=new Recognition()}catch{setActivity('error','음성입력을 시작하지 못했어요','키보드 마이크로도 입력할 수 있어요.');voiceStatus.textContent='현재 환경에서 직접 음성입력을 시작할 수 없어요. 키보드 마이크로 입력해주세요.';return}
   recognizer=r;r.lang='ko-KR';r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
-  let committed='';invalidate();mic.textContent='듣기 중 · 중지';mic.setAttribute('aria-pressed','true');voiceStatus.textContent='제품명, 색상, 거래처, 수량을 말씀해주세요.';
+  let committed='',heard=false;invalidate();setActivity('starting','마이크 연결 중…','권한 요청이 뜨면 마이크 사용을 허용해주세요.');voiceStatus.textContent='마이크가 연결되면 듣기 표시가 나타납니다.';
+  const listening=()=>{if(dead||recognizer!==r)return;setActivity('listening','듣고 있어요','제품명 · 색상 · 거래처 · 수량을 말씀해주세요.');voiceStatus.textContent='말로 입력 버튼을 다시 누르면 중지할 수 있어요.';};
+  r.onstart=listening;r.onaudiostart=listening;
+  r.onspeechstart=()=>{if(dead||recognizer!==r)return;setActivity('listening','음성을 인식하고 있어요','말씀하신 내용이 입력창에 표시됩니다.');};
   r.onresult=event=>{
    if(dead||recognizer!==r)return;
    let interim='';for(let i=event.resultIndex;i<event.results.length;i++){const text=event.results[i][0]?.transcript||'';if(event.results[i].isFinal)committed+=' '+text;else interim+=' '+text;}
-   speech.value=(committed+' '+interim).trim().slice(0,500);
+   heard=heard||!!(committed+interim).trim();speech.value=(committed+' '+interim).trim().slice(0,500);
+   setActivity('listening','음성을 인식하고 있어요','입력창에 표시되는 내용을 확인해주세요.');
    if(committed.trim())parseSpeech();
   };
-  r.onerror=event=>{if(dead||recognizer!==r)return;voiceStatus.textContent={
-   'not-allowed':'마이크 사용이 허용되지 않았어요. 브라우저 설정에서 마이크를 허용하거나 직접 입력해주세요.',
-   'service-not-allowed':'이 환경에서는 음성인식 서비스를 사용할 수 없어요. 키보드 마이크나 직접 입력을 이용해주세요.',
-   'audio-capture':'마이크를 찾을 수 없어요. 연결 상태를 확인해주세요.',
-   'no-speech':'음성을 듣지 못했어요. 다시 말하거나 직접 입력해주세요.',
-   'network':'음성인식 연결이 불안정해요. 인터넷 연결을 확인하거나 직접 입력해주세요.'
-  }[event.error]||'음성입력이 중단됐어요. 다시 시도하거나 직접 입력해주세요.';};
-  r.onend=()=>{if(recognizer!==r)return;recognizer=null;clearTimeout(timer);timer=null;mic.textContent='말로 입력';mic.setAttribute('aria-pressed','false');};
-  try{r.start();timer=setTimeout(stopVoice,30000)}catch{recognizer=null;mic.textContent='말로 입력';mic.setAttribute('aria-pressed','false');voiceStatus.textContent='음성입력을 시작하지 못했어요. 키보드 마이크나 직접 입력을 이용해주세요.';}
+  r.onerror=event=>{
+   if(dead||recognizer!==r)return;
+   const message={
+    'not-allowed':permissionMessage(),
+    'service-not-allowed':inApp?'현재 앱에서 음성인식 서비스를 연결하지 못했어요. 아래 키보드 마이크로 입력을 이용해주세요.':'음성인식 서비스를 사용할 수 없어요. 키보드 마이크나 직접 입력을 이용해주세요.',
+    'audio-capture':'마이크를 찾을 수 없어요. 다른 앱이 사용 중인지 또는 마이크 연결 상태를 확인해주세요.',
+    'no-speech':'음성을 듣지 못했어요. 다시 말하거나 키보드 마이크로 입력해주세요.',
+    'network':'음성인식 연결이 불안정해요. 인터넷 연결을 확인하거나 키보드 마이크로 입력해주세요.'
+   }[event.error]||'음성입력이 중단됐어요. 다시 시도하거나 키보드 마이크로 입력해주세요.';
+   releaseVoice();setActivity('error',event.error==='not-allowed'?'마이크를 사용할 수 없어요':'음성입력이 중단됐어요','아래 안내를 확인해주세요.');voiceStatus.textContent=message;
+  };
+  r.onend=()=>{
+   if(dead||recognizer!==r)return;recognizer=null;clearTimeout(timer);timer=null;
+   setActivity('done',heard?'음성입력 완료':'음성입력이 끝났어요',heard?'입력 내용을 확인한 뒤 재고 추천을 눌러주세요.':'말로 입력을 눌러 다시 시도할 수 있어요.');
+   if(!heard)voiceStatus.textContent='인식된 음성이 없어요. 다시 말하거나 키보드 마이크로 입력해주세요.';
+  };
+  try{r.start();if(recognizer===r)timer=setTimeout(()=>{if(recognizer!==r)return;releaseVoice();setActivity('done','음성입력을 마쳤어요','입력된 내용을 확인하거나 다시 말해주세요.');},30000)}
+  catch{releaseVoice();setActivity('error','음성입력을 시작하지 못했어요','키보드 마이크로도 입력할 수 있어요.');voiceStatus.textContent='키보드 마이크로 입력을 이용해주세요.';}
  };
  const visibility=()=>{if(document.hidden)stopVoice()};document.addEventListener('visibilitychange',visibility);
  const closePanel=()=>{if(!section.open)stopVoice()};section.addEventListener('toggle',closePanel);
