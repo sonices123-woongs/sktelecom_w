@@ -3,7 +3,7 @@ const clean=v=>String(v??'').toLowerCase().replace(/[\s_-]/g,'');
 export function capacity(model){const m=String(model||'').toUpperCase().match(/(?:^|[^0-9])(1TB|1T|512GB?|256GB?|128GB?|64GB?)(?![0-9])/);return m?m[1].replace('GB','G').replace('TB','T'):'기본용량'}
 export function inventoryMatch(item,query){const q=clean(query);if(!q)return true;return (q.length>=2&&clean(item.location).includes(q))||(q.length>=3&&(clean(item.modelName).includes(q)||(/^\d+$/.test(q)&&String(item.modelName).replace(/\D/g,'').includes(q))))||(q.length>=4&&clean(item.serialNo).includes(q))}
 const selected=(values,value)=>!values?.length||values.includes(value);
-export function isDemoPhone(item){return String(item?.note??'').normalize('NFKC').replace(/\s+/g,'').includes('시연폰')}
+export function isDemoPhone(item){return /시연(?:폰|용)/.test(String(item?.note??'').normalize('NFKC').replace(/[\s\u200B-\u200D\uFEFF]+/g,''))}
 export function filterInventory(rows,f,except=''){return rows.filter(r=>!isDemoPhone(r)&&inventoryMatch(r,f.search)&&['manager','region','capacity','color'].every(key=>key===except||selected(f[key],r[key])))}
 export function ageBand(date,now=new Date()){if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return 0;const days=Math.floor((now-new Date(date+'T00:00:00+09:00'))/86400000);return days>=180?180:days>=90?90:0}
 export function mountInventory(root,{db,dbApi,user,access,owner}){
