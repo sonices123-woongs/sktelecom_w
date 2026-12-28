@@ -1,4 +1,4 @@
-import {mountVoiceStock} from './inventory-voice.js?v=20261228-voice2';
+import {mountStockRequest} from './inventory-voice.js?v=20261228-text1';
 import {staffSort} from './sales-sync/sales-view.js?v=20261103-labels8';
 const clean=v=>String(v??'').toLowerCase().replace(/[\s_-]/g,'');
 export function capacity(model){const m=String(model||'').toUpperCase().match(/(?:^|[^0-9])(1TB|1T|512GB?|256GB?|128GB?|64GB?)(?![0-9])/);return m?m[1].replace('GB','G').replace('TB','T'):'기본용량'}
@@ -26,7 +26,7 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
  const actions=el('div');actions.className='stockactions';const sort=el('button','담당·지역·보유처순');sort.type='button';sort.className='stocksorttext';sort.setAttribute('aria-label','정렬 기준 변경');sort.title='누르면 지역순, 색상순, 기본순으로 바뀝니다.';sort.onclick=()=>{const modes=['DEFAULT','REGION','COLOR'];f.sort=modes[(modes.indexOf(f.sort)+1)%modes.length];sort.textContent={DEFAULT:'담당·지역·보유처순',REGION:'지역순',COLOR:'색상순'}[f.sort];page=1;paint()};
  const reset=el('button','필터 초기화');reset.className='quiet';reset.onclick=()=>{f.search='';search.value='';for(const key of Object.keys(buttons))f[key]=[];f.sort='DEFAULT';sort.textContent='담당·지역·보유처순';page=1;refreshFilters();paint()};actions.append(search,reset);
  const status=el('p');status.className='stockstatus';status.setAttribute('role','status');const list=el('div');list.className='stocklist';const pager=el('div');pager.className='stockpager';const summarybar=el('div');summarybar.className='stocksummarybar';summarybar.append(status,sort);const pinned=el('div');pinned.className='stockpinned';pinned.append(filters,actions);root.append(pinned,summarybar,list,pager);
- const voiceHost=el('div');root.insertBefore(voiceHost,pinned);const voice=mountVoiceStock(voiceHost);voice.update(rows,{loading,error,updatedAt});
+ const voiceHost=el('div');root.insertBefore(voiceHost,pinned);const voice=mountStockRequest(voiceHost);voice.update(rows,{loading,error,updatedAt});
  const stickyTargets=['header','.mobilepagebar','.workspacehead'].map(s=>document.querySelector(s)).filter(Boolean);
  const positionPinned=()=>{const header=stickyTargets.find(n=>n.tagName==='HEADER');const nav=stickyTargets.find(n=>n!==header&&n.getClientRects().length>0);pinned.style.top=((header?.offsetHeight||0)+(nav?.offsetHeight||0))+'px'};
  const stickyObserver=new ResizeObserver(positionPinned);stickyTargets.forEach(n=>stickyObserver.observe(n));positionPinned();

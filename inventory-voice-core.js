@@ -1,5 +1,5 @@
 // Deterministic search over the inventory already authorized for this user.
-// No AI API, geocoder, extra database read, or customer audio storage.
+// No AI API, geocoder, additional database read, or microphone access.
 export const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
 const koNumbers = {'한':1,'하나':1,'일':1,'두':2,'둘':2,'이':2,'세':3,'셋':3,'삼':3,'네':4,'넷':4,'사':4,'다섯':5,'오':5,'여섯':6,'육':6,'일곱':7,'칠':7,'여덟':8,'팔':8,'아홉':9,'구':9,'열':10,'십':10,'스물':20,'스무':20};
 export function spokenNumber(value) {
@@ -38,10 +38,13 @@ export function productAliases(model) {
  if(ip){const variant={PM:'프로맥스',PL:'플러스',PLUS:'플러스',P:'프로',E:'e',AIR:'에어'}[ip[2]]||'';aliases.push('아이폰 '+ip[1]+' '+variant);}
  return [...new Set(aliases)];
 }
+export function productFamily(model){return productAliases(model).find(alias=>alias!==model)||String(model||'')}
 const speechKey=value=>normalize(speechText(value)).replace(/galaxy/g,'');
 export function resolveModels(text,rows) {
  const modelText=String(text??'').replace(/(?:^|\s)(?:64|128|256|512)\s*(?:기가|gb|g)?(?=\s|$)/gi,' ');
  const q=speechKey(modelText),models=[...new Set(rows.map(r=>String(r.modelName||'')).filter(Boolean))];
+ const explicitCode=modelText.match(/(?:^|[^a-z0-9])(?:sm[\s-]*)?([saf]\d{3}[a-z][a-z0-9_-]*)(?=\s|[가-힣,.!?]|$)/i);
+ if(explicitCode){const requested=normalize(explicitCode[1]);return models.filter(m=>normalize(m).replace(/^sm/,'')===requested).sort();}
  const candidates=[];
  for(const model of models){
   const aliases=[...productAliases(model),...rows.filter(r=>r.modelName===model).flatMap(r=>[r.productName,r.modelLabel].filter(Boolean))];
@@ -107,10 +110,15 @@ export function regionRank(origin,destination){
  }
  return {tier:3,label:'그 외 권역 · 거리 미계산'};
 }
+function dealerAliases(name){
+ const full=normalize(name),short=full.replace(/^(?:주식회사|유한회사|주)/,'').replace(/(?:텔레콤|모바일|휴대폰|통신)$/,'');
+ return [...new Set([full,short])].filter(a=>a.length>=2);
+}
 export function resolveLocations(text,rows){
  const q=normalize(text),names=[...new Set(rows.map(r=>String(r.location||'')).filter(Boolean))];
- const matches=names.filter(n=>normalize(n).length>=2&&q.includes(normalize(n))).sort((a,b)=>normalize(b).length-normalize(a).length);
- return matches.length?matches.filter(n=>normalize(n).length===normalize(matches[0]).length):[];
+ const hits=names.map(name=>({name,score:Math.max(0,...dealerAliases(name).filter(a=>q.includes(a)).map(a=>a.length+(a===normalize(name)?1000:0)))})).filter(x=>x.score>0);
+ if(!hits.length)return [];
+ const best=Math.max(...hits.map(x=>x.score));return hits.filter(x=>x.score===best).map(x=>x.name);
 }
 export function inferRegions(location,rows){
  const q=normalize(location);if(!q)return [];
@@ -132,12 +140,13 @@ export function parseRequest(text,rows){
  return {models,colors,locations,quantity,quantityExplicit:!!quantityMatch,
   regions:explicit.length?explicit:district?regions.filter(r=>regionKey(r)==='대구 '+district):regionMatches};
 }
-export function recommendStock(rows,{model,color='',region,quantity=1}){
- if(!model||!region)throw new Error('모델과 기준 구·권역을 선택해주세요.');
+export function recommendStock(rows,{model,models,color='',region,quantity=1}){
+ const requestedModels=new Set(Array.isArray(models)&&models.length?models:model?[model]:[]);
+ if(!requestedModels.size||!region)throw new Error('모델과 기준 구·권역을 선택해주세요.');
  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>999)throw new Error('수량은 1~999대로 입력해주세요.');
  // Same serial at two locations is not safely allocatable; do not count it twice.
  const serialPlaces=new Map();
- const matching=rows.filter(r=>r.modelName===model&&(!color||r.color===color)&&r.location);
+ const matching=rows.filter(r=>requestedModels.has(r.modelName)&&(!color||r.color===color)&&r.location);
  for(const r of rows){const sn=normalize(r.serialNo);if(!sn)continue;
   const identity=JSON.stringify([r.modelName,r.color,regionKey(r.region),normalize(r.location)]);
   if(!serialPlaces.has(sn))serialPlaces.set(sn,new Set());serialPlaces.get(sn).add(identity);
@@ -147,11 +156,11 @@ export function recommendStock(rows,{model,color='',region,quantity=1}){
   const sn=normalize(r.serialNo);if(sn&&serialPlaces.get(sn)?.size>1){excluded++;continue}
   if(sn&&seen.has(sn))continue;if(sn)seen.add(sn);
   const key=JSON.stringify([regionKey(r.region),normalize(r.location)]);
-  if(!groups.has(key))groups.set(key,{location:r.location,region:r.region,count:0,managers:new Set(),variants:new Map(),...regionRank(region,r.region)});
-  const g=groups.get(key);g.count++;if(r.manager)g.managers.add(r.manager);
+  if(!groups.has(key))groups.set(key,{location:r.location,region:r.region,count:0,managers:new Set(),variants:new Map(),codes:new Set(),...regionRank(region,r.region)});
+  const g=groups.get(key);g.count++;g.codes.add(r.modelName);if(r.manager)g.managers.add(r.manager);
   const variant=r.color||'색상 미등록';g.variants.set(variant,(g.variants.get(variant)||0)+1);
  }
- const places=[...groups.values()].map(g=>({...g,enough:g.count>=quantity,shortage:Math.max(0,quantity-g.count),managers:[...g.managers].sort(),variants:[...g.variants]}))
+ const places=[...groups.values()].map(g=>({...g,enough:g.count>=quantity,shortage:Math.max(0,quantity-g.count),managers:[...g.managers].sort(),variants:[...g.variants],codes:[...g.codes].sort()}))
   .sort((a,b)=>Number(b.enough)-Number(a.enough)||a.tier-b.tier||b.count-a.count||a.location.localeCompare(b.location,'ko'));
  return {places:places.slice(0,5),totalPlaces:places.length,totalUnits:places.reduce((n,p)=>n+p.count,0),excluded};
 }

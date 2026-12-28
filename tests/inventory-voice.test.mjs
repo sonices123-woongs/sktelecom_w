@@ -58,3 +58,23 @@ test('unsafe quantities and missing origin are rejected',()=>{
 });
 
 test('Daegu after a generation is not parsed as a unit count',()=>{const p=parseRequest('갤럭시 S26 대구 중구 중앙통신',sample);assert.deepEqual(p.models,['SM-S942N']);assert.equal(p.quantityExplicit,false);assert.equal(p.quantity,1)});
+
+test('screenshot request resolves S26 Ultra codes and a unique dealer shorthand',()=>{
+ const rows=[row({location:'상창통신'}),row({modelName:'SM-S948NW',location:'서문통신',serialNo:'S2'})];
+ const p=parseRequest('상창에 s26 울트라 블랙 2대',rows);
+ assert.deepEqual(p.models,['SM-S948N','SM-S948NW']);assert.deepEqual(p.colors,['블랙']);assert.deepEqual(p.locations,['상창통신']);assert.deepEqual(p.regions,['A 중구']);assert.equal(p.quantity,2);
+});
+test('full SKU resolves its exact suffix and unavailable SKU is not substituted',()=>{
+ const rows=[row(),row({modelName:'SM-S948NW',serialNo:'2'})];
+ assert.deepEqual(resolveModels('SM-S948NW 블랙',rows),['SM-S948NW']);assert.deepEqual(resolveModels('S948N 블랙',rows),['SM-S948N']);
+ assert.deepEqual(resolveModels('S948NX 블랙',rows),[]);
+});
+test('multiple dealers sharing a short name are left ambiguous',()=>{
+ const p=parseRequest('상창에 s26 울트라 블랙 2대',[row({location:'상창통신'}),row({location:'상창모바일',region:'A 서구',serialNo:'2'})]);
+ assert.equal(p.locations.length,2);assert.deepEqual(p.regions,[]);
+});
+test('family search counts all requested codes but excludes the base S26',()=>{
+ const rows=[row(),row({modelName:'SM-S948NW',serialNo:'2'}),row({modelName:'SM-S942N',serialNo:'3'})];
+ const result=recommendStock(rows,{models:['SM-S948N','SM-S948NW'],region:'A중구',quantity:2});
+ assert.equal(result.totalUnits,2);assert.equal(result.places[0].enough,true);assert.deepEqual(result.places[0].codes,['SM-S948N','SM-S948NW']);
+});
