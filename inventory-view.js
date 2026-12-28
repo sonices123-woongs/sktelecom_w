@@ -14,11 +14,28 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
  const search=el('input');search.type='search';search.placeholder='보유처 2자 · 모델 3자 · 일련번호 4자';search.setAttribute('aria-label','재고 검색');search.oninput=()=>{f.search=search.value;page=1;refreshFilters();paint()};tools.append(search);
  const filters=el('div');filters.className='stockfilters';
  function values(key){return [...new Set(filterInventory(rows,f,key).map(r=>r[key]).filter(Boolean))].sort((a,b)=>key==='manager'?staffSort(a,b):a.localeCompare(b,'ko',{numeric:true}))}
- function summary(key){const v=f[key];buttons[key].textContent=v.length===0?{manager:'담당',region:'지역',capacity:'용량',color:'색상'}[key]:v.length===1?v[0]:v[0]+' 외 '+(v.length-1)}
+ function daeguRegions(){return [...new Set([...rows.map(r=>r.region),...f.region].filter(v=>/^A/i.test(String(v||'').trim())))]}
+ function summary(key){const v=f[key],daegu=key==='region'?daeguRegions():[];if(daegu.length&&v.length===daegu.length&&daegu.every(region=>v.includes(region))){buttons[key].textContent='대구 전체';return}buttons[key].textContent=v.length===0?{manager:'담당',region:'지역',capacity:'용량',color:'색상'}[key]:v.length===1?v[0]:v[0]+' 외 '+(v.length-1)}
  function refreshFilters(){for(const key of Object.keys(buttons))summary(key)}
  function openFilter(key,label){
   dialog?.remove();const d=el('dialog');dialog=d;d.className='salesfilterdialog';d.append(el('h2',label+' 선택'));const list=el('div');list.className='salesfilterlist';d.append(list);
-  function draw(){list.replaceChildren();const options=[...new Set([...values(key),...f[key]])].sort((a,b)=>key==='manager'?staffSort(a,b):a.localeCompare(b,'ko',{numeric:true}));for(const v of ['',...options]){const l=el('label'),c=el('input');c.type='checkbox';c.checked=v?f[key].includes(v):!f[key].length;c.onchange=()=>{f[key]=!v?[]:c.checked?[...f[key],v]:f[key].filter(x=>x!==v);page=1;refreshFilters();paint();draw()};l.append(c,document.createTextNode(v||'전체'));list.append(l)}}
+  function draw(){
+   list.replaceChildren();
+   const options=[...new Set([...values(key),...f[key]])].sort((a,b)=>key==='manager'?staffSort(a,b):a.localeCompare(b,'ko',{numeric:true}));
+   function changed(){page=1;refreshFilters();paint();draw()}
+   for(const v of ['',...options]){
+    const l=el('label'),c=el('input');c.type='checkbox';c.checked=v?f[key].includes(v):!f[key].length;
+    c.onchange=()=>{f[key]=!v?[]:c.checked?[...new Set([...f[key],v])]:f[key].filter(x=>x!==v);changed()};
+    l.append(c,document.createTextNode(v||'전체'));list.append(l);
+    if(!v&&key==='region'){
+     const daegu=daeguRegions(),group=el('label'),toggle=el('input');toggle.type='checkbox';
+     const count=daegu.filter(region=>f.region.includes(region)).length;
+     toggle.checked=daegu.length>0&&count===daegu.length;toggle.indeterminate=count>0&&count<daegu.length;toggle.disabled=!daegu.length;
+     toggle.onchange=()=>{f.region=toggle.checked?[...new Set([...f.region,...daegu])]:f.region.filter(region=>!daegu.includes(region));changed()};
+     group.append(toggle,document.createTextNode('대구 전체'));list.append(group);
+    }
+   }
+  }
   draw();const done=el('button','선택 완료');done.className='quiet';done.onclick=()=>d.close();d.append(done);d.onclose=()=>{d.remove();if(dialog===d)dialog=null};document.body.append(d);d.showModal();
  }
  for(const [key,label] of [['manager','담당'],['region','지역'],['capacity','용량'],['color','색상']]){const l=el('label'),b=el('button',label);b.className='salesselect';b.type='button';b.setAttribute('aria-label',label+' 다중 선택');b.onclick=()=>openFilter(key,label);l.append(b);filters.append(l);buttons[key]=b}
