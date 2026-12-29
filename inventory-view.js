@@ -20,16 +20,22 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
  function summary(key){const v=f[key],daegu=key==='region'?daeguRegions():[];if(daegu.length&&v.length===daegu.length&&daegu.every(region=>v.includes(region))){buttons[key].textContent='대구 전체';return}buttons[key].textContent=v.length===0?{manager:'담당',region:'지역',capacity:'용량',color:'색상'}[key]:v.length===1?v[0]:v[0]+' 외 '+(v.length-1)}
  function refreshFilters(){for(const key of Object.keys(buttons))summary(key)}
  function openFilter(key,label){
-  dialog?.remove();const d=el('dialog');dialog=d;d.className='salesfilterdialog';d.append(el('h2',label+' 선택'));const list=el('div');list.className='salesfilterlist';d.append(list);
+  dialog?.remove();const d=el('dialog');dialog=d;d.className='salesfilterdialog';d.append(el('h2',label+' 선택'));
+  const choiceSearch=['manager','region'].includes(key)?el('input'):null;
+  if(choiceSearch){choiceSearch.type='search';choiceSearch.className='stockfiltersearch';choiceSearch.placeholder=key==='region'?'지역 검색 (예: 구미)':'담당자 이름 검색';choiceSearch.setAttribute('aria-label',label+' 항목 검색');choiceSearch.autocomplete='off';choiceSearch.maxLength=80;choiceSearch.oninput=()=>{draw();list.scrollTop=0};d.append(choiceSearch)}
+  const list=el('div');list.className='salesfilterlist';d.append(list);
   function draw(){
    list.replaceChildren();
    const options=[...new Set([...values(key),...f[key]])].sort((a,b)=>key==='manager'?staffSort(a,b):a.localeCompare(b,'ko',{numeric:true}));
+   const query=clean(choiceSearch?.value);
+   const matches=value=>!query||clean(value).includes(query)||(key==='region'&&/^A/i.test(value.trim())&&(query===clean('대구 전체')||clean(value.replace(/^A\s*/i,'대구 ')).includes(query)));
    function changed(){combined=null;page=1;refreshFilters();paint();draw()}
    for(const v of ['',...options]){
+    if(v&&!matches(v))continue;
     const l=el('label'),c=el('input');c.type='checkbox';c.checked=v?f[key].includes(v):!f[key].length;
     c.onchange=()=>{f[key]=!v?[]:c.checked?[...new Set([...f[key],v])]:f[key].filter(x=>x!==v);changed()};
     l.append(c,document.createTextNode(v||'전체'));list.append(l);
-    if(!v&&key==='region'){
+    if(!v&&key==='region'&&(!query||clean('대구 전체').includes(query)||options.some(value=>/^A/i.test(value.trim())&&matches(value)))){
      const daegu=daeguRegions(),group=el('label'),toggle=el('input');toggle.type='checkbox';
      const count=daegu.filter(region=>f.region.includes(region)).length;
      toggle.checked=daegu.length>0&&count===daegu.length;toggle.indeterminate=count>0&&count<daegu.length;toggle.disabled=!daegu.length;
@@ -37,6 +43,7 @@ export function mountInventory(root,{db,dbApi,user,access,owner}){
      group.append(toggle,document.createTextNode('대구 전체'));list.append(group);
     }
    }
+   if(query&&!options.some(matches)){const empty=el('p','일치하는 '+label+' 항목이 없습니다.');empty.className='stockfilterempty';list.append(empty)}
   }
   draw();const done=el('button','선택 완료');done.className='quiet';done.onclick=()=>d.close();d.append(done);d.onclose=()=>{d.remove();if(dialog===d)dialog=null};document.body.append(d);d.showModal();
  }
