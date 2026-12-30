@@ -46,14 +46,13 @@ const model=field('model','모델명','search');model.setAttribute('aria-label',
  .salesfilters{position:sticky;top:122px;z-index:29;background:#f6f7f9;padding:8px 0 4px;margin-bottom:0!important}
  .salessearchline{position:sticky;top:calc(122px + var(--sales-filter-height, 110px));z-index:29;background:#f6f7f9;padding:4px 0 8px;box-shadow:0 2px 5px rgba(20,35,60,.08)}
  .salescompactcard{padding:12px 13px;border:1px solid #dfe5ee;border-radius:13px;background:#fff;min-width:0}
- .salescardtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+ .salescardtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:7px}
  .salescardmodel{display:flex;align-items:baseline;gap:9px;min-width:0}
  .salescardmodel strong{font-size:15.333px;color:#172b45;overflow-wrap:anywhere}
  .salescardnumber{font-size:12.333px;color:#8a95a6;flex-shrink:0}
  .salescardwhen{font-size:12.333px;color:#778396;white-space:nowrap;flex-shrink:0}
- .salescardfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin-bottom:10px}
- .salescardfield{display:flex;flex-direction:column;gap:3px;min-width:0}
- .salescardlabel{font-size:11.333px;color:#78859a}
+ .salescardfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;margin-bottom:7px}
+ .salescardfield{min-width:0}
  .salescardvalue{font-size:13.333px;color:#283447;overflow-wrap:anywhere;line-height:1.35}
  .salescardbottom{display:flex;gap:10px;justify-content:space-between;padding-top:9px;border-top:1px solid #eef1f5;color:#536176;font-size:12.333px}
  .salescardmeta{min-width:0;overflow-wrap:anywhere}
@@ -81,11 +80,11 @@ const model=field('model','모델명','search');model.setAttribute('aria-label',
    const facts=el('div');facts.className='salescardfacts';
    for(const [label,key] of [['개통정보','activation'],['약정정보','contract'],['할부','payment'],['요금제','plan']]){
     const field=el('div');field.className='salescardfield';
-    const caption=el('span',label);caption.className='salescardlabel';
+    field.setAttribute('aria-label',label);
     let displayValue=item[key]||'-';
     if(key==='payment'&&/할부/.test(String(item.payment||''))){const amount=String(item.installment??'').trim();if(amount&&amount!=='0'){const num=Number(amount.replace(/,/g,''));displayValue+=' · '+(Number.isFinite(num)?num.toLocaleString('ko-KR'):amount)+'원';}}
     const value=el('span',displayValue);value.className='salescardvalue';value.title=item[key]||'';
-    field.append(caption,value);facts.append(field);
+    field.append(value);facts.append(field);
    }
    const bottom=el('div');bottom.className='salescardbottom';
    for(const [label,key] of [['담당','staff'],['판매처','seller']]){
